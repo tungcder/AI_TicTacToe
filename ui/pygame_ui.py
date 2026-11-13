@@ -1,5 +1,7 @@
 import pygame
 
+from game import EMPTY, PLAYER_O, PLAYER_X
+
 
 CELL_SIZE = 60
 STATUS_HEIGHT = 70
@@ -45,12 +47,12 @@ def run_game(game):
         for row in range(game.size):
             for col in range(game.size):
                 cell_value = game.board[row][col]
-                if cell_value == 0:
+                if cell_value == EMPTY:
                     continue
 
                 center_x = col * CELL_SIZE + CELL_SIZE // 2
                 center_y = row * CELL_SIZE + CELL_SIZE // 2
-                if cell_value == 1:
+                if cell_value == PLAYER_X:
                     pygame.draw.line(screen, X_COLOR, (center_x - 20, center_y - 20), (center_x + 20, center_y + 20), 3)
                     pygame.draw.line(screen, X_COLOR, (center_x - 20, center_y + 20), (center_x + 20, center_y - 20), 3)
                 else:
@@ -59,14 +61,14 @@ def run_game(game):
 
         # Hiển thị trạng thái trò chơi
         winner = game.check_winner()
-        if winner == 1:
+        if winner == PLAYER_X:
             message = "X wins!"
-        elif winner == -1:
+        elif winner == PLAYER_O:
             message = "O wins!"
         elif game.is_game_over():
             message = "Draw!"
         else:
-            player = "X" if game.current_player == 1 else "O"
+            player = "X" if game.current_player == PLAYER_X else "O"
             message = f"{player}'s turn"
 
         if game.is_game_over() and game_over_start is None:
