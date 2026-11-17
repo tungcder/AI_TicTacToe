@@ -24,5 +24,7 @@ Minimax hoặc MCTS khi các module đó sẵn sàng.
 
 `rollout(game_snapshot, policy="random")` mô phỏng đến khi kết thúc và trả về
 quân thắng (`PLAYER_X`, `PLAYER_O`) hoặc `EMPTY` nếu hòa. Hai policy hiện có là
-`"random"` và `"heuristic"`. Hàm mô phỏng trên bản sao, không thay đổi bàn cờ
-được truyền vào. Đây là phần hỗ trợ rollout, chưa phải cài đặt MCTS/UCT.
+`"random"` (chọn ngẫu nhiên trong mọi nước hợp lệ) và `"heuristic"` (ưu tiên
+nước thắng, chặn đối thủ, rồi tạo các chuỗi quân có lợi). Hàm mô phỏng trên
+bản sao, không thay đổi bàn cờ được truyền vào. MCTS có thể gọi hàm này để lấy
+kết quả rollout; module `mcts.py` hiện chưa cài đặt thuật toán MCTS/UCT.

@@ -11,16 +11,20 @@ POLICIES = ("random", "heuristic")
 def choose_policy_move(
     game_snapshot: Game, policy: str = "heuristic"
 ) -> Optional[Move]:
-    """Choose one legal move using the policy used by simulated rollouts."""
+    """Choose one move for a rollout policy or a standalone AI turn."""
     _validate_policy(policy)
     if game_snapshot.is_game_over():
         return None
 
+    if policy == "random":
+        moves = game_snapshot.get_valid_moves()
+        return choice(moves) if moves else None
+
     moves = game_snapshot.get_candidate_moves()
     if not moves:
         moves = game_snapshot.get_valid_moves()
-    if policy == "random":
-        return choice(moves)
+    if not moves:
+        return None
 
     player = game_snapshot.current_player
     opponent = -player
@@ -51,16 +55,21 @@ def choose_policy_move(
 
 
 def rollout(game_snapshot: Game, policy: str = "random") -> int:
-    """Play a simulated game to completion and return the winner (or EMPTY)."""
+    """Simulate to the end and return PLAYER_X, PLAYER_O, or EMPTY for a draw.
+
+    The input game is cloned, so MCTS callers can safely reuse their state.
+    """
     _validate_policy(policy)
     simulated_game = game_snapshot.clone()
 
     while not simulated_game.is_game_over():
         move = choose_policy_move(simulated_game, policy)
-        if move is None or not simulated_game.make_move(
+        if move is None:
+            raise RuntimeError("Rollout policy failed to return a legal move.")
+        if not simulated_game.make_move(
             move[0], move[1], simulated_game.current_player
         ):
-            raise RuntimeError("Rollout policy failed to return a legal move.")
+            raise RuntimeError(f"Rollout policy returned an illegal move: {move}.")
 
     return simulated_game.check_winner()
 
