@@ -312,7 +312,7 @@ class ScoreCard:
 
 
 class StatusCard:
-    """Displays current game status, active turn, AI thinking animation, and difficulty badge."""
+    """Displays current game status, active turn, AI thinking animation, and algorithm badge."""
 
     def __init__(self, rect: pygame.Rect) -> None:
         self.rect = rect
@@ -328,8 +328,11 @@ class StatusCard:
         winner: int,
         is_game_over: bool,
         is_ai_thinking: bool,
-        difficulty_name: str,
-        mode: str,
+        badge_text: str = "",
+        mode: str = "human_vs_ai",
+        ai_algo: str = "mcts",
+        ai1_algo: str = "mcts",
+        ai2_algo: str = "minimax",
     ) -> None:
         draw_rounded_rect(
             surface,
@@ -344,27 +347,33 @@ class StatusCard:
         title_surf = font_header.render("GAME STATUS", True, COLOR_TEXT_MUTED)
         surface.blit(title_surf, (self.rect.x + 14, self.rect.y + 10))
 
-        # Difficulty Badge on top right of card
-        diff_font = FontManager.get(10, bold=True)
-        diff_text = diff_font.render(difficulty_name.upper(), True, COLOR_ACCENT_VIOLET)
-        badge_w = diff_text.get_width() + 12
-        badge_rect = pygame.Rect(self.rect.right - badge_w - 12, self.rect.y + 8, badge_w, 18)
-        draw_rounded_rect(
-            surface,
-            badge_rect,
-            fill_color=COLOR_SECONDARY_BG,
-            border_color=COLOR_BORDER,
-            border_width=1,
-            radius=4,
-        )
-        surface.blit(diff_text, diff_text.get_rect(center=badge_rect.center))
+        # Algorithm / Mode Badge on top right of card (if badge_text provided)
+        if badge_text:
+            diff_font = FontManager.get(10, bold=True)
+            diff_text = diff_font.render(badge_text.upper(), True, COLOR_ACCENT_VIOLET)
+            badge_w = diff_text.get_width() + 12
+            badge_rect = pygame.Rect(self.rect.right - badge_w - 12, self.rect.y + 8, badge_w, 18)
+            draw_rounded_rect(
+                surface,
+                badge_rect,
+                fill_color=COLOR_SECONDARY_BG,
+                border_color=COLOR_BORDER,
+                border_width=1,
+                radius=4,
+            )
+            surface.blit(diff_text, diff_text.get_rect(center=badge_rect.center))
 
         # Main Status Row
         content_y = self.rect.y + 36
 
         if winner != 0:
             win_color = COLOR_PLAYER_X if winner == 1 else COLOR_PLAYER_O
-            win_name = "Player X" if winner == 1 else ("Bot O" if mode == "human_vs_ai" else "Player O")
+            if mode == "human_vs_ai":
+                win_name = "You" if winner == 1 else f"AI ({ai_algo.upper()})"
+            elif mode == "ai_vs_ai":
+                win_name = f"AI 1 ({ai1_algo.upper()})" if winner == 1 else f"AI 2 ({ai2_algo.upper()})"
+            else:
+                win_name = "Player X" if winner == 1 else "Player O"
             msg = f"{win_name} Won!"
             status_color = COLOR_SUCCESS
 
@@ -398,9 +407,20 @@ class StatusCard:
             surface.blit(sub_surf, (self.rect.x + 36, content_y + 20))
 
         elif is_ai_thinking:
-            # AI thinking animation with 3 animated bouncing dots
+            if mode == "human_vs_ai":
+                thinking_name = f"AI ({ai_algo.upper()})"
+                thinking_sub = f"Computing optimal {ai_algo.upper()} move"
+            elif mode == "ai_vs_ai":
+                active_algo = ai1_algo.upper() if current_player == 1 else ai2_algo.upper()
+                ai_num = "1" if current_player == 1 else "2"
+                thinking_name = f"AI {ai_num} ({active_algo})"
+                thinking_sub = f"Computing optimal {active_algo} move"
+            else:
+                thinking_name = "AI"
+                thinking_sub = "Computing optimal move"
+
             font_main = FontManager.get(15, bold=True)
-            text_surf = font_main.render("AI is analyzing...", True, COLOR_ACCENT_VIOLET)
+            text_surf = font_main.render(f"{thinking_name} is thinking...", True, COLOR_ACCENT_VIOLET)
             surface.blit(text_surf, (self.rect.x + 36, content_y))
 
             dot_center = (self.rect.x + 22, content_y + 8)
@@ -417,15 +437,19 @@ class StatusCard:
 
             # Subtitle
             font_sub = FontManager.get(11, bold=False)
-            sub_surf = font_sub.render("Computing optimal heuristic move", True, COLOR_TEXT_SECONDARY)
+            sub_surf = font_sub.render(thinking_sub, True, COLOR_TEXT_SECONDARY)
             surface.blit(sub_surf, (self.rect.x + 36, content_y + 20))
 
         else:
             # Active Turn
             turn_color = COLOR_PLAYER_X if current_player == 1 else COLOR_PLAYER_O
-            turn_label = "Player X's Turn" if current_player == 1 else "Player O's Turn"
             if mode == "human_vs_ai":
-                turn_label = "Your Turn (X)" if current_player == 1 else "AI's Turn (O)"
+                turn_label = "Your Turn (X)" if current_player == 1 else f"AI's Turn (O)"
+            elif mode == "ai_vs_ai":
+                algo_str = ai1_algo.upper() if current_player == 1 else ai2_algo.upper()
+                turn_label = f"AI 1's Turn ({algo_str})" if current_player == 1 else f"AI 2's Turn ({algo_str})"
+            else:
+                turn_label = "Player X's Turn" if current_player == 1 else "Player O's Turn"
 
             dot_center = (self.rect.x + 22, content_y + 8)
             pulse = 0.6 + 0.4 * math.sin(self.pulse_time * 4.0)
@@ -444,7 +468,8 @@ class StatusCard:
             surface.blit(text_surf, (self.rect.x + 36, content_y))
 
             font_sub = FontManager.get(11, bold=False)
-            sub_surf = font_sub.render("Click an empty cell on the board to move", True, COLOR_TEXT_SECONDARY)
+            sub_txt = "AI is waiting to move" if (mode == "ai_vs_ai" or (mode == "human_vs_ai" and current_player == -1)) else "Click an empty cell on the board to move"
+            sub_surf = font_sub.render(sub_txt, True, COLOR_TEXT_SECONDARY)
             surface.blit(sub_surf, (self.rect.x + 36, content_y + 20))
 
 
