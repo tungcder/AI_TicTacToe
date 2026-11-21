@@ -8,23 +8,16 @@ python main.py
 
 Chọn chế độ chơi trong menu:
 
-- **Human vs Human**: hai người chơi bằng chuột.
-- **Human vs Bot**: người chơi cầm X, bot heuristic cầm O.
-- **Bot vs Bot**: hai bot heuristic chơi với nhau.
+- **vs Human**: Hai người chơi trực tiếp bằng chuột (không hiển thị chọn thuật toán AI).
+- **vs AI**: Người chơi thi đấu với AI, cho phép tùy chọn thuật toán cho AI giữa **MCTS** và **Minimax**.
+- **AI vs AI**: Hai AI tự động thi đấu với nhau, cho phép tùy chọn thuật toán riêng biệt cho từng AI:
+  - **AI 1 (X)**: MCTS hoặc Minimax
+  - **AI 2 (O)**: MCTS hoặc Minimax
 
-Agent được chạy nền để cửa sổ Pygame vẫn phản hồi.
+Agent được chạy nền qua ThreadPool để giao diện Pygame luôn mượt mà.
 
-## Kết nối thuật toán AI
+## Thuật toán AI
 
-`run_game(game, ai_agent=...)` nhận hàm agent có dạng
-`choose_move(game_snapshot) -> (row, col)`.
-Hàm nhận bản sao của trạng thái game và chỉ trả về nước đi; UI kiểm tra rồi
-áp dụng nước đi. Có thể thay `choose_policy_move` trong `main.py` bằng agent
-Minimax hoặc MCTS khi các module đó sẵn sàng.
-
-`rollout(game_snapshot, policy="random")` mô phỏng đến khi kết thúc và trả về
-quân thắng (`PLAYER_X`, `PLAYER_O`) hoặc `EMPTY` nếu hòa. Hai policy hiện có là
-`"random"` (chọn ngẫu nhiên trong mọi nước hợp lệ) và `"heuristic"` (ưu tiên
-nước thắng, chặn đối thủ, rồi tạo các chuỗi quân có lợi). Hàm mô phỏng trên
-bản sao, không thay đổi bàn cờ được truyền vào. MCTS có thể gọi hàm này để lấy
-kết quả rollout; module `mcts.py` hiện chưa cài đặt thuật toán MCTS/UCT.
+- **Minimax**: Tìm kiếm cây nước đi kết hợp tỉa nhánh Alpha-Beta và hàm đánh giá thế cờ (heuristic evaluation).
+- **MCTS (Monte Carlo Tree Search)**: Sử dụng công thức UCT (Upper Confidence Bound for Trees) kết hợp mô phỏng (rollout) để tìm nước đi tối ưu.
+- **Rollout**: Mô phỏng nhanh trạng thái ván đấu đến khi kết thúc.
