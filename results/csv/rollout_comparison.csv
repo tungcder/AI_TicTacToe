@@ -1,0 +1,5 @@
+﻿suite,configuration,game_index,seed,board_size,win_length,first_player,tested_side,winner,result,c,iterations,rollout_policy,depth,elapsed_ms,nodes,iterations_completed,W,N,W_over_N,last_W,last_N,last_W_over_N,minimax_nodes,alphabeta_nodes,minimax_time_ms,alphabeta_time_ms
+rollout_comparison,random,1,1000042,10,5,X,X,O,loss,1.4,300,random,,14254.616,1500,1500,245.5,422,0.58175,9.0,19,0.47368,,,,
+rollout_comparison,random,2,1000043,10,5,X,O,X,loss,1.4,300,random,,15147.206,2100,2100,133.0,202,0.65842,21.0,25,0.84,,,,
+rollout_comparison,heuristic,1,2000042,10,5,X,X,O,loss,1.4,300,heuristic,,708794.963,7200,7200,442.5,627,0.70574,10.0,11,0.90909,,,,
+rollout_comparison,heuristic,2,2000043,10,5,X,O,X,loss,1.4,300,heuristic,,199825.578,1200,1200,79.5,130,0.61154,18.5,24,0.77083,,,,
