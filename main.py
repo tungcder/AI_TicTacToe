@@ -4,7 +4,7 @@ from ui.pygame_ui import run_game
 
 def main():
     game = Game()
-    # Giao diện dùng Minimax; mức độ khó quyết định độ sâu tìm kiếm.
+    # Chọn MCTS hoặc Minimax trong giao diện cho từng chế độ chơi.
     run_game(game)
 
 

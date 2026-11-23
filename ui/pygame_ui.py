@@ -11,6 +11,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import pygame
 
+from ai.mcts import mcts_search
 from ai.minimax import find_best_move
 from game import EMPTY, PLAYER_O, PLAYER_X, Game
 from ui.sound import SoundManager
@@ -80,12 +81,14 @@ class TicTacToeApp:
         # Sound & Agent
         self.sound = SoundManager()
         # Nếu truyền agent riêng (ví dụ MCTS), giao diện sẽ gọi agent đó.
-        # Khi không truyền agent, dùng Minimax theo độ khó bên dưới.
+        # Khi không truyền agent, dùng thuật toán được chọn trong giao diện.
         self.base_ai_agent: Optional[Agent] = ai_agent
 
         # Game Settings
         self.mode: str = "human_vs_ai"  # "human_vs_ai", "human_vs_human", "ai_vs_ai"
-        self.difficulty: str = "medium"  # "easy", "medium", "hard"
+        self.ai_algo: str = "mcts"  # "mcts", "minimax" for Human vs AI
+        self.ai1_algo: str = "mcts"  # "mcts", "minimax" for AI 1 in AI vs AI
+        self.ai2_algo: str = "minimax"  # "mcts", "minimax" for AI 2 in AI vs AI
         self.first_player: int = PLAYER_X
 
         # Game State
@@ -129,13 +132,16 @@ class TicTacToeApp:
 
         # Interactive Controls
         self.seg_mode: Optional[SegmentedControl] = None
-        self.seg_diff: Optional[SegmentedControl] = None
+        self.seg_ai_algo: Optional[SegmentedControl] = None
+        self.seg_ai1_algo: Optional[SegmentedControl] = None
+        self.seg_ai2_algo: Optional[SegmentedControl] = None
         self.seg_first: Optional[SegmentedControl] = None
         self.seg_grid: Optional[SegmentedControl] = None
         self.btn_new_game: Optional[Button] = None
         self.btn_restart: Optional[Button] = None
         self.btn_undo: Optional[Button] = None
         self.btn_sound: Optional[Button] = None
+        self.sidebar_labels: List[Tuple[str, Tuple[int, int]]] = []
 
         # Board placement cache
         self.board_rect: pygame.Rect = pygame.Rect(0, 0, 100, 100)
@@ -155,33 +161,25 @@ class TicTacToeApp:
     def _get_active_ai_players(self) -> Dict[int, Agent]:
         if self.mode == "human_vs_ai":
             # Human is Player X, AI is Player O
-            return {PLAYER_O: self._make_difficulty_agent(PLAYER_O)}
+            return {PLAYER_O: self._make_algorithm_agent(self.ai_algo)}
         elif self.mode == "ai_vs_ai":
             return {
-                PLAYER_X: self._make_difficulty_agent(PLAYER_X),
-                PLAYER_O: self._make_difficulty_agent(PLAYER_O),
+                PLAYER_X: self._make_algorithm_agent(self.ai1_algo),
+                PLAYER_O: self._make_algorithm_agent(self.ai2_algo),
             }
         return {}
 
-    def _make_difficulty_agent(self, player_id: int) -> Agent:
-        diff = self.difficulty
-
+    def _make_algorithm_agent(self, algo: str) -> Agent:
         def _agent(game_snapshot: Game) -> Optional[Move]:
-            # Simulate a realistic human-like thinking delay (200-400ms) for high-end polish
-            time.sleep(0.25)
+            # Simulate a realistic human-like thinking delay (200ms) for high-end polish
+            time.sleep(0.2)
 
             if self.base_ai_agent is not None:
                 return self.base_ai_agent(game_snapshot)
 
-            # Tăng độ sâu để AI xét thêm nước đáp trả, thay vì chọn ngẫu nhiên.
-            depths = {"easy": 1, "medium": 2, "hard": 3}
-            depth = depths[diff]
-
-            # Bàn 3x3 đủ nhỏ để mức Hard tìm đến hết ván.
-            if game_snapshot.size == 3 and diff == "hard":
-                depth = len(game_snapshot.get_valid_moves())
-
-            return find_best_move(game_snapshot, depth=depth)
+            if algo == "mcts":
+                return mcts_search(game_snapshot)
+            return find_best_move(game_snapshot)
 
         return _agent
 
@@ -224,69 +222,128 @@ class TicTacToeApp:
             self.board_rect = pygame.Rect(board_x, board_y, board_side, board_side)
 
             # Right column: Controls & Actions
+            self.sidebar_labels.clear()
             right_x = self.width - sidebar_w - pad_x
-            card_y = content_y
+            curr_y = content_y + 4
+            label_h = 16
+            ctrl_h = 32
+            gap = 12
 
-            # Mode Segment
+            # 1. Mode Segment
+            self.sidebar_labels.append(("GAME MODE", (right_x, curr_y)))
+            curr_y += label_h + 4
             self.seg_mode = SegmentedControl(
-                pygame.Rect(right_x, card_y + 24, sidebar_w, 34),
+                pygame.Rect(right_x, curr_y, sidebar_w, ctrl_h),
                 options=["vs AI", "vs Human", "AI vs AI"],
                 selected_index={"human_vs_ai": 0, "human_vs_human": 1, "ai_vs_ai": 2}.get(self.mode, 0),
                 on_change=self._on_mode_change,
             )
+            curr_y += ctrl_h + gap
 
-            # Difficulty Segment
-            self.seg_diff = SegmentedControl(
-                pygame.Rect(right_x, card_y + 88, sidebar_w, 34),
-                options=["Easy", "Medium", "Hard"],
-                selected_index={"easy": 0, "medium": 1, "hard": 2}.get(self.difficulty, 1),
-                on_change=self._on_difficulty_change,
-                accent_color=COLOR_ACCENT_VIOLET,
-            )
+            # 2. Algorithm Segment(s) depending on mode
+            if self.mode == "human_vs_ai":
+                self.sidebar_labels.append(("AI ALGORITHM", (right_x, curr_y)))
+                curr_y += label_h + 4
+                self.seg_ai_algo = SegmentedControl(
+                    pygame.Rect(right_x, curr_y, sidebar_w, ctrl_h),
+                    options=["MCTS", "Minimax"],
+                    selected_index=0 if self.ai_algo == "mcts" else 1,
+                    on_change=self._on_ai_algo_change,
+                    accent_color=COLOR_ACCENT_VIOLET,
+                )
+                curr_y += ctrl_h + gap
+                self.seg_ai1_algo = None
+                self.seg_ai2_algo = None
 
-            # Grid Size Segment (3x3 Classic vs 10x10 Caro)
+            elif self.mode == "ai_vs_ai":
+                self.sidebar_labels.append(("AI 1 (X) ALGORITHM", (right_x, curr_y)))
+                curr_y += label_h + 4
+                self.seg_ai1_algo = SegmentedControl(
+                    pygame.Rect(right_x, curr_y, sidebar_w, ctrl_h),
+                    options=["MCTS", "Minimax"],
+                    selected_index=0 if self.ai1_algo == "mcts" else 1,
+                    on_change=self._on_ai1_algo_change,
+                    accent_color=COLOR_ACCENT_CYAN,
+                )
+                curr_y += ctrl_h + gap
+
+                self.sidebar_labels.append(("AI 2 (O) ALGORITHM", (right_x, curr_y)))
+                curr_y += label_h + 4
+                self.seg_ai2_algo = SegmentedControl(
+                    pygame.Rect(right_x, curr_y, sidebar_w, ctrl_h),
+                    options=["MCTS", "Minimax"],
+                    selected_index=0 if self.ai2_algo == "mcts" else 1,
+                    on_change=self._on_ai2_algo_change,
+                    accent_color=COLOR_PLAYER_O,
+                )
+                curr_y += ctrl_h + gap
+                self.seg_ai_algo = None
+
+            else:  # human_vs_human
+                self.seg_ai_algo = None
+                self.seg_ai1_algo = None
+                self.seg_ai2_algo = None
+
+            # 3. Grid Size Segment (3x3 Classic vs 10x10 Caro)
+            self.sidebar_labels.append(("GRID SIZE", (right_x, curr_y)))
+            curr_y += label_h + 4
             self.seg_grid = SegmentedControl(
-                pygame.Rect(right_x, card_y + 152, sidebar_w, 34),
+                pygame.Rect(right_x, curr_y, sidebar_w, ctrl_h),
                 options=["3x3 Classic", "10x10 Caro"],
                 selected_index=0 if self.board_size_setting == 3 else 1,
                 on_change=self._on_grid_change,
             )
+            curr_y += ctrl_h + gap
 
-            # First Player Segment
+            # 4. First Player Segment
+            self.sidebar_labels.append(("STARTING PLAYER", (right_x, curr_y)))
+            curr_y += label_h + 4
+            if self.mode == "human_vs_ai":
+                first_opts = ["X (You)", "O (AI)"]
+            elif self.mode == "ai_vs_ai":
+                first_opts = ["AI 1 (X)", "AI 2 (O)"]
+            else:
+                first_opts = ["Player X", "Player O"]
+
             self.seg_first = SegmentedControl(
-                pygame.Rect(right_x, card_y + 216, sidebar_w, 34),
-                options=["X (You)", "O (AI)"],
+                pygame.Rect(right_x, curr_y, sidebar_w, ctrl_h),
+                options=first_opts,
                 selected_index=0 if self.first_player == PLAYER_X else 1,
                 on_change=self._on_first_player_change,
             )
+            curr_y += ctrl_h + gap + 4
 
-            # Action Buttons
-            btn_h = 38
+            # 5. Action Buttons
+            btn_h = 36
             btn_gap = 10
-            btn_y = card_y + 276
 
             self.btn_new_game = Button(
-                pygame.Rect(right_x, btn_y, sidebar_w, btn_h),
+                pygame.Rect(right_x, curr_y, sidebar_w, btn_h),
                 label="New Game",
                 variant="primary",
                 on_click=self.action_new_game,
             )
+            curr_y += btn_h + btn_gap
+
             self.btn_restart = Button(
-                pygame.Rect(right_x, btn_y + btn_h + btn_gap, sidebar_w, btn_h),
+                pygame.Rect(right_x, curr_y, sidebar_w, btn_h),
                 label="Restart Round",
                 variant="secondary",
                 on_click=self.action_restart,
             )
+            curr_y += btn_h + btn_gap
+
             self.btn_undo = Button(
-                pygame.Rect(right_x, btn_y + (btn_h + btn_gap) * 2, sidebar_w, btn_h),
+                pygame.Rect(right_x, curr_y, sidebar_w, btn_h),
                 label="Undo Move",
                 variant="secondary",
                 on_click=self.action_undo,
-                disabled=len(self.move_history) == 0 or self.ai_future is not None,
+                disabled=len(self.move_history) == 0 or self.ai_future is not None or self.mode == "ai_vs_ai",
             )
 
         else:
             # Tablet / Mobile Responsive Layout (Vertical Stack)
+            self.sidebar_labels.clear()
             pad_x = 16
             strip_w = self.width - pad_x * 2
             strip_h = 80
@@ -298,52 +355,94 @@ class TicTacToeApp:
                 strip_h,
             )
 
-            bottom_controls_h = 160
+            extra_h = 36 if self.mode in ("human_vs_ai", "ai_vs_ai") else 0
+            bottom_controls_h = 96 + extra_h
             avail_board_h = self.height - content_y - strip_h - bottom_controls_h - 24
             board_side = min(self.width - pad_x * 2, avail_board_h)
-            board_side = max(200, board_side)
+            board_side = max(180, board_side)
 
             board_x = (self.width - board_side) // 2
-            board_y = content_y + strip_h + 12
+            board_y = content_y + strip_h + 10
             self.board_rect = pygame.Rect(board_x, board_y, board_side, board_side)
 
-            ctrl_y = board_y + board_side + 12
+            ctrl_y = board_y + board_side + 10
             half_w = (self.width - pad_x * 2 - 8) // 2
+            full_w = self.width - pad_x * 2
 
-            self.seg_mode = SegmentedControl(
-                pygame.Rect(pad_x, ctrl_y, half_w, 32),
-                options=["vs AI", "vs Human", "AI vs AI"],
-                selected_index={"human_vs_ai": 0, "human_vs_human": 1, "ai_vs_ai": 2}.get(self.mode, 0),
-                on_change=self._on_mode_change,
-            )
-            self.seg_diff = SegmentedControl(
-                pygame.Rect(pad_x + half_w + 8, ctrl_y, half_w, 32),
-                options=["Easy", "Medium", "Hard"],
-                selected_index={"easy": 0, "medium": 1, "hard": 2}.get(self.difficulty, 1),
-                on_change=self._on_difficulty_change,
-                accent_color=COLOR_ACCENT_VIOLET,
-            )
+            if self.mode == "human_vs_human":
+                self.seg_mode = SegmentedControl(
+                    pygame.Rect(pad_x, ctrl_y, full_w, 32),
+                    options=["vs AI", "vs Human", "AI vs AI"],
+                    selected_index=1,
+                    on_change=self._on_mode_change,
+                )
+                self.seg_ai_algo = None
+                self.seg_ai1_algo = None
+                self.seg_ai2_algo = None
+                ctrl_y += 38
 
-            ctrl_y2 = ctrl_y + 40
+            elif self.mode == "human_vs_ai":
+                self.seg_mode = SegmentedControl(
+                    pygame.Rect(pad_x, ctrl_y, half_w, 32),
+                    options=["vs AI", "vs Human", "AI vs AI"],
+                    selected_index=0,
+                    on_change=self._on_mode_change,
+                )
+                self.seg_ai_algo = SegmentedControl(
+                    pygame.Rect(pad_x + half_w + 8, ctrl_y, half_w, 32),
+                    options=["MCTS", "Minimax"],
+                    selected_index=0 if self.ai_algo == "mcts" else 1,
+                    on_change=self._on_ai_algo_change,
+                    accent_color=COLOR_ACCENT_VIOLET,
+                )
+                self.seg_ai1_algo = None
+                self.seg_ai2_algo = None
+                ctrl_y += 38
+
+            else:  # ai_vs_ai
+                self.seg_mode = SegmentedControl(
+                    pygame.Rect(pad_x, ctrl_y, full_w, 32),
+                    options=["vs AI", "vs Human", "AI vs AI"],
+                    selected_index=2,
+                    on_change=self._on_mode_change,
+                )
+                ctrl_y += 36
+                self.seg_ai1_algo = SegmentedControl(
+                    pygame.Rect(pad_x, ctrl_y, half_w, 30),
+                    options=["MCTS", "Minimax"],
+                    selected_index=0 if self.ai1_algo == "mcts" else 1,
+                    on_change=self._on_ai1_algo_change,
+                    accent_color=COLOR_ACCENT_CYAN,
+                )
+                self.seg_ai2_algo = SegmentedControl(
+                    pygame.Rect(pad_x + half_w + 8, ctrl_y, half_w, 30),
+                    options=["MCTS", "Minimax"],
+                    selected_index=0 if self.ai2_algo == "mcts" else 1,
+                    on_change=self._on_ai2_algo_change,
+                    accent_color=COLOR_PLAYER_O,
+                )
+                self.seg_ai_algo = None
+                ctrl_y += 36
+
             third_w = (self.width - pad_x * 2 - 16) // 3
             self.btn_new_game = Button(
-                pygame.Rect(pad_x, ctrl_y2, third_w, 36),
+                pygame.Rect(pad_x, ctrl_y, third_w, 34),
                 label="New Game",
                 variant="primary",
                 on_click=self.action_new_game,
             )
             self.btn_restart = Button(
-                pygame.Rect(pad_x + third_w + 8, ctrl_y2, third_w, 36),
+                pygame.Rect(pad_x + third_w + 8, ctrl_y, third_w, 34),
                 label="Restart",
                 variant="secondary",
                 on_click=self.action_restart,
             )
             self.btn_undo = Button(
-                pygame.Rect(pad_x + (third_w + 8) * 2, ctrl_y2, third_w, 36),
+                pygame.Rect(pad_x + (third_w + 8) * 2, ctrl_y, third_w, 34),
                 label="Undo",
                 variant="secondary",
                 on_click=self.action_undo,
-                disabled=len(self.move_history) == 0 or self.ai_future is not None,
+                disabled=len(self.move_history) == 0 or self.ai_future is not None or self.mode == "ai_vs_ai",
             )
             self.seg_grid = None
             self.seg_first = None
@@ -374,16 +473,36 @@ class TicTacToeApp:
         if 0 <= idx < len(modes):
             self.mode = modes[idx]
             self.sound.play_click()
+            self._cancel_ai_task()
+            self.rebuild_layout()
             self.action_restart()
 
-    def _on_difficulty_change(self, idx: int) -> None:
-        diffs = ["easy", "medium", "hard"]
-        if 0 <= idx < len(diffs) and diffs[idx] != self.difficulty:
-            self.difficulty = diffs[idx]
+    def _on_ai_algo_change(self, idx: int) -> None:
+        algos = ["mcts", "minimax"]
+        if 0 <= idx < len(algos) and algos[idx] != self.ai_algo:
+            self.ai_algo = algos[idx]
             self.sound.play_click()
-            # Bỏ kết quả đang tính theo mức cũ và tính lại với mức vừa chọn.
-            self._cancel_ai_task()
-            self._check_and_trigger_ai()
+            if self.mode == "human_vs_ai":
+                self._cancel_ai_task()
+                self._check_and_trigger_ai()
+
+    def _on_ai1_algo_change(self, idx: int) -> None:
+        algos = ["mcts", "minimax"]
+        if 0 <= idx < len(algos) and algos[idx] != self.ai1_algo:
+            self.ai1_algo = algos[idx]
+            self.sound.play_click()
+            if self.mode == "ai_vs_ai" and self.game.current_player == PLAYER_X:
+                self._cancel_ai_task()
+                self._check_and_trigger_ai()
+
+    def _on_ai2_algo_change(self, idx: int) -> None:
+        algos = ["mcts", "minimax"]
+        if 0 <= idx < len(algos) and algos[idx] != self.ai2_algo:
+            self.ai2_algo = algos[idx]
+            self.sound.play_click()
+            if self.mode == "ai_vs_ai" and self.game.current_player == PLAYER_O:
+                self._cancel_ai_task()
+                self._check_and_trigger_ai()
 
     def _on_grid_change(self, idx: int) -> None:
         new_size = 3 if idx == 0 else 10
@@ -430,7 +549,7 @@ class TicTacToeApp:
 
     def action_undo(self) -> None:
         """Undoes move(s) safely."""
-        if self.ai_future is not None or len(self.move_history) == 0:
+        if self.mode == "ai_vs_ai" or self.ai_future is not None or len(self.move_history) == 0:
             return
 
         self._cancel_ai_task()
@@ -562,7 +681,14 @@ class TicTacToeApp:
                 btn.update(mouse_pos, dt)
 
         # Update segmented controls
-        for seg in [self.seg_mode, self.seg_diff, self.seg_grid, self.seg_first]:
+        for seg in [
+            self.seg_mode,
+            self.seg_ai_algo,
+            self.seg_ai1_algo,
+            self.seg_ai2_algo,
+            self.seg_grid,
+            self.seg_first,
+        ]:
             if seg:
                 seg.update(mouse_pos, dt)
 
@@ -629,7 +755,14 @@ class TicTacToeApp:
         # Widget events
         if self.btn_sound and self.btn_sound.handle_event(event):
             return True
-        for seg in [self.seg_mode, self.seg_diff, self.seg_grid, self.seg_first]:
+        for seg in [
+            self.seg_mode,
+            self.seg_ai_algo,
+            self.seg_ai1_algo,
+            self.seg_ai2_algo,
+            self.seg_grid,
+            self.seg_first,
+        ]:
             if seg and seg.handle_event(event):
                 return True
         for btn in [self.btn_new_game, self.btn_restart, self.btn_undo]:
@@ -672,19 +805,38 @@ class TicTacToeApp:
 
         # 3. Status Card
         winner = self.game.check_winner()
+        badge_text = ""
+        if self.mode == "human_vs_ai":
+            badge_text = self.ai_algo.upper()
+        elif self.mode == "ai_vs_ai":
+            badge_text = f"{self.ai1_algo.upper()} vs {self.ai2_algo.upper()}"
+        else:
+            badge_text = "PVP"
+
         self.status_card.draw(
             self.screen,
             current_player=self.game.current_player,
             winner=winner,
             is_game_over=self.game.is_game_over(),
             is_ai_thinking=self.ai_future is not None,
-            difficulty_name=self.difficulty,
+            badge_text=badge_text,
             mode=self.mode,
+            ai_algo=self.ai_algo,
+            ai1_algo=self.ai1_algo,
+            ai2_algo=self.ai2_algo,
         )
 
         # 4. Scoreboard Card
-        label_x = "YOU (X)" if self.mode == "human_vs_ai" else "P1 (X)"
-        label_o = "AI (O)" if self.mode == "human_vs_ai" else "P2 (O)"
+        if self.mode == "human_vs_ai":
+            label_x = "YOU (X)"
+            label_o = f"AI [{self.ai_algo.upper()}]"
+        elif self.mode == "ai_vs_ai":
+            label_x = f"AI 1 [{self.ai1_algo.upper()}]"
+            label_o = f"AI 2 [{self.ai2_algo.upper()}]"
+        else:
+            label_x = "PLAYER X"
+            label_o = "PLAYER O"
+
         self.score_card.draw(
             self.screen,
             self.score_x,
@@ -697,22 +849,18 @@ class TicTacToeApp:
         # 5. Right Sidebar Controls
         if self.width >= 860:
             font_sec = FontManager.get(11, bold=True)
-            rx = self.status_card.rect.x if False else (self.width - 260 - 24)
+            for text, pos in self.sidebar_labels:
+                lbl = font_sec.render(text, True, COLOR_TEXT_MUTED)
+                self.screen.blit(lbl, pos)
 
-            # Titles for segments
-            lbl1 = font_sec.render("GAME MODE", True, COLOR_TEXT_MUTED)
-            self.screen.blit(lbl1, (rx, self.header.rect.bottom + 16))
-
-            lbl2 = font_sec.render("AI DIFFICULTY", True, COLOR_TEXT_MUTED)
-            self.screen.blit(lbl2, (rx, self.header.rect.bottom + 80))
-
-            lbl3 = font_sec.render("GRID SIZE", True, COLOR_TEXT_MUTED)
-            self.screen.blit(lbl3, (rx, self.header.rect.bottom + 144))
-
-            lbl4 = font_sec.render("STARTING PLAYER", True, COLOR_TEXT_MUTED)
-            self.screen.blit(lbl4, (rx, self.header.rect.bottom + 208))
-
-        for seg in [self.seg_mode, self.seg_diff, self.seg_grid, self.seg_first]:
+        for seg in [
+            self.seg_mode,
+            self.seg_ai_algo,
+            self.seg_ai1_algo,
+            self.seg_ai2_algo,
+            self.seg_grid,
+            self.seg_first,
+        ]:
             if seg:
                 seg.draw(self.screen)
 
