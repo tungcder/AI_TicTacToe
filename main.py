@@ -1,11 +1,11 @@
-from ai.rollout import choose_policy_move
 from game import Game
 from ui.pygame_ui import run_game
 
 
 def main():
     game = Game()
-    run_game(game, ai_agent=choose_policy_move)
+    # Giao diện dùng Minimax; mức độ khó quyết định độ sâu tìm kiếm.
+    run_game(game)
 
 
 if __name__ == "__main__":

@@ -6,13 +6,12 @@ animations, procedural audio, undo support, scoreboard, and adaptive layout.
 
 from concurrent.futures import Future, ThreadPoolExecutor
 import math
-import random
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
 import pygame
 
-from ai.rollout import choose_policy_move
+from ai.minimax import find_best_move
 from game import EMPTY, PLAYER_O, PLAYER_X, Game
 from ui.sound import SoundManager
 from ui.theme import (
@@ -80,7 +79,9 @@ class TicTacToeApp:
 
         # Sound & Agent
         self.sound = SoundManager()
-        self.base_ai_agent: Agent = ai_agent or choose_policy_move
+        # Nếu truyền agent riêng (ví dụ MCTS), giao diện sẽ gọi agent đó.
+        # Khi không truyền agent, dùng Minimax theo độ khó bên dưới.
+        self.base_ai_agent: Optional[Agent] = ai_agent
 
         # Game Settings
         self.mode: str = "human_vs_ai"  # "human_vs_ai", "human_vs_human", "ai_vs_ai"
@@ -88,13 +89,11 @@ class TicTacToeApp:
         self.first_player: int = PLAYER_X
 
         # Game State
-        target_size = 3
-        win_len = 3
+        target_size = 10
+        win_len = 5
         if initial_game is not None:
-            # If user passed in custom size, respect it if not default 10
-            if initial_game.size != 10:
-                target_size = initial_game.size
-                win_len = initial_game.win_length
+            target_size = initial_game.size
+            win_len = initial_game.win_length
 
         self.board_size_setting: int = target_size
         self.win_length: int = win_len
@@ -171,19 +170,18 @@ class TicTacToeApp:
             # Simulate a realistic human-like thinking delay (200-400ms) for high-end polish
             time.sleep(0.25)
 
-            if diff == "easy":
-                # 80% random, 20% heuristic
-                if random.random() < 0.8:
-                    return choose_policy_move(game_snapshot, policy="random")
-                return choose_policy_move(game_snapshot, policy="heuristic")
-            elif diff == "medium":
-                # 40% random, 60% heuristic
-                if random.random() < 0.4:
-                    return choose_policy_move(game_snapshot, policy="random")
-                return choose_policy_move(game_snapshot, policy="heuristic")
-            else:
-                # Hard - 100% heuristic policy
+            if self.base_ai_agent is not None:
                 return self.base_ai_agent(game_snapshot)
+
+            # Tăng độ sâu để AI xét thêm nước đáp trả, thay vì chọn ngẫu nhiên.
+            depths = {"easy": 1, "medium": 2, "hard": 3}
+            depth = depths[diff]
+
+            # Bàn 3x3 đủ nhỏ để mức Hard tìm đến hết ván.
+            if game_snapshot.size == 3 and diff == "hard":
+                depth = len(game_snapshot.get_valid_moves())
+
+            return find_best_move(game_snapshot, depth=depth)
 
         return _agent
 
@@ -380,9 +378,12 @@ class TicTacToeApp:
 
     def _on_difficulty_change(self, idx: int) -> None:
         diffs = ["easy", "medium", "hard"]
-        if 0 <= idx < len(diffs):
+        if 0 <= idx < len(diffs) and diffs[idx] != self.difficulty:
             self.difficulty = diffs[idx]
             self.sound.play_click()
+            # Bỏ kết quả đang tính theo mức cũ và tính lại với mức vừa chọn.
+            self._cancel_ai_task()
+            self._check_and_trigger_ai()
 
     def _on_grid_change(self, idx: int) -> None:
         new_size = 3 if idx == 0 else 10

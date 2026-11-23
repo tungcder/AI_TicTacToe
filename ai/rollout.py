@@ -86,8 +86,9 @@ def _score_move(game: Game, move: Move, player: int, opponent: int) -> float:
 
     for row_step, col_step in ((0, 1), (1, 0), (1, 1), (1, -1)):
         for offset in range(-(game.win_length - 1), 1):
-            start_row = row - offset * row_step
-            start_col = col - offset * col_step
+            # offset <= 0: lùi điểm bắt đầu để đoạn luôn chứa ô đang thử.
+            start_row = row + offset * row_step
+            start_col = col + offset * col_step
             end_row = start_row + (game.win_length - 1) * row_step
             end_col = start_col + (game.win_length - 1) * col_step
             if not (
