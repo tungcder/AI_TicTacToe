@@ -1,3 +1,4 @@
+
 # Python bytecode
 __pycache__/
 *.py[cod]
@@ -25,3 +26,15 @@ dist/
 .env
 .env.*
 !.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# OS files
+.DS_Store
+Thumbs.db

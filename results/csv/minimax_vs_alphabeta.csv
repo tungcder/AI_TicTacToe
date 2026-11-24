@@ -1,3 +1,0 @@
-﻿suite,configuration,game_index,seed,board_size,win_length,first_player,tested_side,winner,result,c,iterations,rollout_policy,depth,elapsed_ms,nodes,iterations_completed,W,N,W_over_N,last_W,last_N,last_W_over_N,minimax_nodes,alphabeta_nodes,minimax_time_ms,alphabeta_time_ms
-minimax_vs_alphabeta,depth_2,1,42,10,5,X,X,O,alphabeta,,,,2,11749.563,53499,,,,,,,,36145,17354,8172.244,3577.319
-minimax_vs_alphabeta,depth_2,2,43,10,5,X,O,O,minimax,,,,2,14965.18,51684,,,,,,,,36727,14957,10711.177,4254.004
