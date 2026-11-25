@@ -11,8 +11,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import pygame
 
-from ai.mcts import mcts_search
-from ai.minimax import find_best_move
+from ai.mcts import choose_mcts_move
+from ai.minimax import choose_minimax_move
 from game import EMPTY, PLAYER_O, PLAYER_X, Game
 from ui.sound import SoundManager
 from ui.theme import (
@@ -178,8 +178,8 @@ class TicTacToeApp:
                 return self.base_ai_agent(game_snapshot)
 
             if algo == "mcts":
-                return mcts_search(game_snapshot)
-            return find_best_move(game_snapshot)
+                return choose_mcts_move(game_snapshot)
+            return choose_minimax_move(game_snapshot)
 
         return _agent
 

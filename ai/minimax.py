@@ -1,59 +1,53 @@
-from ai.evaluation import evaluate_board
+import time
+
+from ai.evaluation import evaluate_board, score_move
 from game import EMPTY
 
+INF = float("inf")
 
-def find_immediate_winning_move(game, player, candidate_moves):
-    """Trả về một ô giúp player thắng ngay, hoặc None nếu không có.
+# Điểm thắng/thua phải lớn hơn mọi điểm đánh giá thông thường.
+# Cộng thêm `depth` còn lại để ưu tiên thắng sớm và thua muộn.
+WIN_SCORE = 10 ** 9
 
-    Đổi lượt trên bản sao để có thể thử cả quân AI lẫn quân đối thủ.
+
+def _ordered_moves(game, use_ordering=True):
+    """Các nước ứng viên, sắp xếp từ tốt đến kém cho bên đang đi (move ordering).
+
+    Duyệt nước tốt trước giúp Alpha-Beta cắt được nhiều nhánh hơn.
+    Nếu use_ordering=False thì giữ nguyên thứ tự gốc (dùng để đo tác dụng của move ordering).
     """
-    for row, col in candidate_moves:
-        trial = game.clone()
-        trial.current_player = player
-        if trial.make_move(row, col, player) and trial.check_winner() == player:
-            return (row, col)
-    return None
+    moves = game.get_candidate_moves(radius=1)
+    if not use_ordering:
+        return moves
+    player = game.current_player
+    opponent = -player
+    return sorted(moves, key=lambda m: score_move(game, m, player, opponent), reverse=True)
 
 
-def find_best_move(game, depth=2):
-    if not isinstance(depth, int) or depth < 1:
-        raise ValueError("Độ sâu phải là số nguyên lớn hơn hoặc bằng 1.")
+def find_best_move(game, depth=2, use_pruning=True, return_stats=False, use_ordering=True):
+    """Tìm nước đi tốt nhất bằng Minimax (có hoặc không có cắt tỉa Alpha-Beta).
 
+    Mặc định trả về nước đi (row, col). Nếu return_stats=True thì trả về dict gồm
+    move, score, nodes (số nút duyệt), time (giây), depth, pruning, ordering.
+    """
     if game.is_game_over():
         return None
 
+    start = time.perf_counter()
+    stats = {"nodes": 0}
+
     ai_player = game.current_player
     best_move = None
-    best_score = -float("inf")
+    best_score = -INF
 
-    alpha = -float("inf")
-    beta = float("inf")
+    alpha = -INF
+    beta = INF
 
-    # Bàn 3x3 nhỏ nên xét mọi ô trống để tìm kiếm đầy đủ.
-    # Bàn caro lớn chỉ xét ô gần quân đã đánh để giảm thời gian tìm kiếm.
-    if game.size == 3:
-        candidate_moves = game.get_valid_moves()
-    else:
-        candidate_moves = game.get_candidate_moves(radius=1)
-
-    # Ưu tiên 1: có thể thắng ngay thì đánh luôn, kể cả đối thủ cũng sắp thắng.
-    winning_move = find_immediate_winning_move(game, ai_player, candidate_moves)
-    if winning_move is not None:
-        return winning_move
-
-    # Ưu tiên 2: chặn ô đối thủ có thể đánh thắng ngay.
-    # Nếu đối thủ có hai ô thắng khác nhau thì chặn một ô vẫn có thể thua,
-    # nhưng AI sẽ chọn một ô chặn thay vì một ô xa khi mọi điểm đều là -inf.
-    blocking_move = find_immediate_winning_move(game, -ai_player, candidate_moves)
-    if blocking_move is not None:
-        return blocking_move
-
-    # Ưu tiên 3: chưa có nước thắng ngay thì dùng Minimax để tính xa hơn.
-    for row, col in candidate_moves:
+    for row, col in _ordered_moves(game, use_ordering):
         next_game = game.clone()
         next_game.make_move(row, col, ai_player)
 
-        score = minimax(next_game, depth - 1, alpha, beta, ai_player)
+        score = minimax(next_game, depth - 1, alpha, beta, ai_player, stats, use_pruning, use_ordering)
 
         if best_move is None or score > best_score:
             best_score = score
@@ -61,65 +55,81 @@ def find_best_move(game, depth=2):
 
         alpha = max(alpha, best_score)
 
-        if best_score == float("inf"):
-            break
+    if not return_stats:
+        return best_move
 
-    return best_move
+    return {
+        "move": best_move,
+        "score": best_score,
+        "nodes": stats["nodes"],
+        "time": time.perf_counter() - start,
+        "depth": depth,
+        "pruning": use_pruning,
+        "ordering": use_ordering,
+    }
 
 
-def minimax(game, depth, alpha, beta, ai_player):
+def minimax(game, depth, alpha, beta, ai_player, stats=None, use_pruning=True, use_ordering=True):
+    if stats is not None:
+        stats["nodes"] += 1
+
     winner = game.check_winner()
 
+    # Thắng càng sớm (depth còn lại càng lớn) điểm càng cao; thua càng muộn càng đỡ tệ
     if winner == ai_player:
-        return float("inf")
+        return WIN_SCORE + depth
     if winner != EMPTY:
-        return -float("inf")
+        return -(WIN_SCORE + depth)
     if game.is_game_over():
-        return 0 
+        return 0
 
     # Ước lượng điểm bàn cờ khi hết độ sâu
     if depth == 0:
         return evaluate_board(game, ai_player)
 
-    if game.size == 3:
-        candidate_moves = game.get_valid_moves()
-    else:
-        candidate_moves = game.get_candidate_moves(radius=1)
+    candidate_moves = _ordered_moves(game, use_ordering)
 
     # lượt AI, chọn nước có điểm cao nhất
-    if game.current_player == ai_player:  
-        best_score = -float("inf")
+    if game.current_player == ai_player:
+        best_score = -INF
 
         for row, col in candidate_moves:
             next_game = game.clone()
             next_game.make_move(row, col, game.current_player)
 
-            score = minimax(next_game, depth - 1, alpha, beta, ai_player)
+            score = minimax(next_game, depth - 1, alpha, beta, ai_player, stats, use_pruning, use_ordering)
             best_score = max(best_score, score)
 
             alpha = max(alpha, best_score)
 
             # cắt nhánh không thể cải thiện lựa chọn
-            if alpha >= beta:  
+            if use_pruning and alpha >= beta:
                 break
 
         return best_score
-    
+
     # lượt đối thủ chọn nước có điểm thấp nhất cho AI
-    else:  
-        best_score = float("inf")
+    else:
+        best_score = INF
 
         for row, col in candidate_moves:
             next_game = game.clone()
             next_game.make_move(row, col, game.current_player)
 
-            score = minimax(next_game, depth - 1, alpha, beta, ai_player)
+            score = minimax(next_game, depth - 1, alpha, beta, ai_player, stats, use_pruning, use_ordering)
             best_score = min(best_score, score)
-        
+
             beta = min(beta, best_score)
 
             # cắt nhánh không thể cải thiện lựa chọn
-            if alpha >= beta:  
+            if use_pruning and alpha >= beta:
                 break
 
         return best_score
+
+
+def choose_minimax_move(game, depth=None):
+    """Hàm dùng cho giao diện: độ sâu 9 cho bàn 3x3, độ sâu 2 cho bàn lớn."""
+    if depth is None:
+        depth = 9 if game.size <= 3 else 2
+    return find_best_move(game, depth=depth)

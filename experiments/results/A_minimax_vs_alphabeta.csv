@@ -1,0 +1,37 @@
+position,depth,method,nodes,time_sec,best_move,score
+3x3 bàn trống,3,Minimax,65,0.0008,"1,1",120
+3x3 bàn trống,3,Alpha-Beta,25,0.0003,"1,1",120
+3x3 bàn trống,3,Alpha-Beta + sắp xếp nước,23,0.0005,"1,1",120
+3x3 bàn trống,5,Minimax,2081,0.0256,"1,1",120
+3x3 bàn trống,5,Alpha-Beta,339,0.0039,"1,1",120
+3x3 bàn trống,5,Alpha-Beta + sắp xếp nước,307,0.0072,"1,1",120
+3x3 bàn trống,9,Minimax,55505,0.553,"1,1",0
+3x3 bàn trống,9,Alpha-Beta,2459,0.022,"1,1",0
+3x3 bàn trống,9,Alpha-Beta + sắp xếp nước,1809,0.0283,"1,1",0
+3x3 sau 2 nước,3,Minimax,259,0.0043,"1,2",120
+3x3 sau 2 nước,3,Alpha-Beta,125,0.0017,"1,2",120
+3x3 sau 2 nước,3,Alpha-Beta + sắp xếp nước,109,0.0028,"1,2",120
+3x3 sau 2 nước,5,Minimax,2923,0.031,"0,1",110
+3x3 sau 2 nước,5,Alpha-Beta,522,0.0062,"0,1",110
+3x3 sau 2 nước,5,Alpha-Beta + sắp xếp nước,463,0.0127,"0,1",110
+3x3 sau 2 nước,7,Minimax,6811,0.0681,"0,1",0
+3x3 sau 2 nước,7,Alpha-Beta,831,0.0078,"0,1",0
+3x3 sau 2 nước,7,Alpha-Beta + sắp xếp nước,708,0.0139,"0,2",0
+10x10 giữa ván 1,1,Minimax,16,0.0028,"3,3",910
+10x10 giữa ván 1,1,Alpha-Beta,16,0.0027,"3,3",910
+10x10 giữa ván 1,1,Alpha-Beta + sắp xếp nước,16,0.0029,"3,3",910
+10x10 giữa ván 1,2,Minimax,306,0.0608,"4,6",-180
+10x10 giữa ván 1,2,Alpha-Beta,112,0.0182,"4,6",-180
+10x10 giữa ván 1,2,Alpha-Beta + sắp xếp nước,66,0.012,"4,6",-180
+10x10 giữa ván 1,3,Minimax,6174,1.0722,"4,6",3170
+10x10 giữa ván 1,3,Alpha-Beta,1140,0.2148,"4,6",3170
+10x10 giữa ván 1,3,Alpha-Beta + sắp xếp nước,733,0.1319,"4,6",3170
+10x10 giữa ván 2,1,Minimax,20,0.0035,"7,7",10650
+10x10 giữa ván 2,1,Alpha-Beta,20,0.0034,"7,7",10650
+10x10 giữa ván 2,1,Alpha-Beta + sắp xếp nước,20,0.0048,"7,7",10650
+10x10 giữa ván 2,2,Minimax,460,0.0905,"3,6",0
+10x10 giữa ván 2,2,Alpha-Beta,279,0.0453,"3,6",0
+10x10 giữa ván 2,2,Alpha-Beta + sắp xếp nước,120,0.022,"3,6",0
+10x10 giữa ván 2,3,Minimax,11012,1.8993,"4,6",3340
+10x10 giữa ván 2,3,Alpha-Beta,10572,1.8417,"4,6",3340
+10x10 giữa ván 2,3,Alpha-Beta + sắp xếp nước,10749,1.9513,"4,6",3340
