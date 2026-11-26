@@ -97,9 +97,12 @@ def score_move(game, move, player, opponent):
     weights = [8 ** count for count in range(game.win_length + 1)]
 
     for row_step, col_step in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        # offset = -(k-1)..0: các đoạn k ô bắt đầu từ (row, col) lùi về tối đa k-1 ô,
+        # nên MỌI đoạn đều chứa ô (row, col). (Bản cũ dùng `row - offset*step` làm đoạn
+        # trượt sang phía trước và chỉ 1/k đoạn chứa ô đang xét -> điểm sai.)
         for offset in range(-(game.win_length - 1), 1):
-            start_row = row - offset * row_step
-            start_col = col - offset * col_step
+            start_row = row + offset * row_step
+            start_col = col + offset * col_step
             end_row = start_row + (game.win_length - 1) * row_step
             end_col = start_col + (game.win_length - 1) * col_step
             if not (
@@ -126,4 +129,4 @@ def score_move(game, move, player, opponent):
     # ưu tiên ô gần trung tâm khi điểm bằng nhau
     center = (game.size - 1) / 2
     score -= (abs(row - center) + abs(col - center)) * 0.01
-    return score
+    return score

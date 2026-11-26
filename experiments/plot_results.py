@@ -59,6 +59,10 @@ def save(name):
     print("  ->", path)
 
 
+def clabel(c):
+    return f"c = {c}" + (" (≈√2)" if abs(float(c) - 1.4) < 1e-9 else "")
+
+
 def read(name):
     p = os.path.join(RES, name)
     return pd.read_csv(p) if os.path.exists(p) else None
@@ -110,7 +114,7 @@ def plot_B():
     plt.figure(figsize=(7.5, 5))
     ax = plt.gca()
     for c, g in d.groupby("c"):
-        line_with_ci(ax, g, "win", f"c = {c}", C_COLORS[c], C_MARK[c])
+        line_with_ci(ax, g, "win", clabel(c), C_COLORS[c], C_MARK[c])
     ax.set_xscale("log")
     ax.set_xlabel("Số iteration của MCTS (thang log)")
     ax.set_ylabel("Tỷ lệ thắng (%)")
@@ -123,7 +127,7 @@ def plot_B():
     plt.figure(figsize=(7.5, 5))
     ax = plt.gca()
     for c, g in d.groupby("c"):
-        line_with_ci(ax, g, "loss", f"c = {c}", C_COLORS[c], C_MARK[c])
+        line_with_ci(ax, g, "loss", clabel(c), C_COLORS[c], C_MARK[c])
     ax.set_xscale("log")
     ax.set_xlabel("Số iteration của MCTS (thang log)")
     ax.set_ylabel("Tỷ lệ thua (%)")
@@ -138,7 +142,7 @@ def plot_B():
         d["notlose"] = d.win_rate + d.draw_rate
         for c, g in d.groupby("c"):
             g = g.sort_values("iterations")
-            ax.plot(g.iterations, g.notlose * 100, marker=C_MARK[c], color=C_COLORS[c], label=f"c = {c}")
+            ax.plot(g.iterations, g.notlose * 100, marker=C_MARK[c], color=C_COLORS[c], label=clabel(c))
         ax.set_xscale("log")
         ax.set_xlabel("Số iteration (thang log)")
         ax.set_title(f"Tỷ lệ không thua {title}")
@@ -155,7 +159,7 @@ def plot_B():
         width = 0.8 / len(cs)
         for j, c in enumerate(cs):
             vals = [d[(d.iterations == it) & (d.c == c)].loss_rate.iloc[0] * 100 for it in its]
-            ax.bar(np.arange(len(its)) + j * width, vals, width, color=C_COLORS[c], label=f"c = {c}")
+            ax.bar(np.arange(len(its)) + j * width, vals, width, color=C_COLORS[c], label=clabel(c))
         ax.set_xticks(np.arange(len(its)) + width * (len(cs) - 1) / 2)
         ax.set_xticklabels([f"{it} iteration" for it in its])
         ax.set_ylabel("Tỷ lệ thua vs hoàn hảo (%)")
@@ -288,6 +292,71 @@ def plot_G():
     save("G_heuristic_vs_random_rollout.png")
 
 
+def plot_H():
+    h1 = read("H1_never_lose_games.csv")
+    h2 = read("H2_never_lose_exhaustive.csv")
+    if h2 is not None:
+        fig, axes = plt.subplots(1, 2, figsize=(12, 4.8))
+        for tactics, marker, ls in ((False, "o", "-"), (True, "s", "--")):
+            d = h2[h2.tactics == tactics]
+            for side, col in (("X (đi trước)", "#1f77b4"), ("O (đi sau)", "#d62728")):
+                g = d[d.side == side].sort_values("iterations")
+                if g.empty:
+                    continue
+                axes[0].plot(g.iterations, g.loss_rate * 100, marker=marker, ls=ls, color=col,
+                             label=f"{side}{' + tactics' if tactics else ''}")
+                axes[1].plot(g.iterations, g.repeats_with_loss / g.repeats * 100, marker=marker, ls=ls, color=col,
+                             label=f"{side}{' + tactics' if tactics else ''}")
+        axes[0].set_ylabel("% chiến lược của đối thủ đánh bại được MCTS")
+        axes[0].set_title("Duyệt vét cạn: tỷ lệ chiến lược đối thủ thắng")
+        axes[1].set_ylabel("% lần lặp (một lần lấy mẫu MCTS) có ít nhất 1 ván thua")
+        axes[1].set_title("Độ tin cậy 'không thua' của MCTS")
+        from matplotlib.ticker import NullFormatter
+        for ax in axes:
+            ax.set_xscale("log")
+            ax.xaxis.set_minor_formatter(NullFormatter())
+            ax.set_xlabel("Số iteration (thang log)")
+            ax.legend(fontsize=8)
+        save("H2_never_lose_exhaustive.png")
+    if h1 is not None:
+        fig, ax = plt.subplots(figsize=(7.5, 4.8))
+        d = h1[h1.opponent == "perfect"].sort_values("iterations")
+        x = np.arange(len(d))
+        ax.bar(x - 0.2, d.draw, 0.4, color="#aaaaaa", label="Hòa")
+        ax.bar(x + 0.2, d.loss, 0.4, color="#d62728", label="Thua")
+        ax.set_xticks(x)
+        ax.set_xticklabels([f"{int(i)} it\n({int(n)} ván)" for i, n in zip(d.iterations, d.games)])
+        ax.set_ylabel("Số ván")
+        ax.set_title("MCTS vs đối thủ hoàn hảo, 3x3: số ván thua")
+        ax.legend()
+        save("H1_never_lose_games.png")
+
+
+def plot_I():
+    df = read("I_five_in_row.csv")
+    if df is None:
+        return
+    d = df[df.experiment != "I1"].copy()
+    if not d.empty:
+        d["lab"] = d.experiment + " " + d.player.str.replace("MCTS ", "", regex=False)
+        ax = d.set_index("lab")[["win", "draw", "loss"]].plot(kind="barh", stacked=True, figsize=(9, 5),
+                                                              color=["#2ca02c", "#aaaaaa", "#d62728"])
+        ax.set_xlabel("Số ván")
+        ax.set_ylabel("")
+        ax.set_title(f"Luật 5 quân ({d.board.iloc[0]}): MCTS đấu Minimax độ sâu 2")
+        ax.legend(["Thắng", "Hòa", "Thua"])
+        save("I_five_in_row_vs_minimax.png")
+    d = df[df.experiment == "I1"]
+    if not d.empty:
+        r = d.iloc[0]
+        plt.figure(figsize=(5.5, 4.2))
+        plt.bar(["Heuristic\nthắng", "Hòa", "Heuristic\nthua"], [r.win, r.draw, r.loss],
+                color=["#2ca02c", "#aaaaaa", "#d62728"])
+        plt.ylabel("Số ván")
+        plt.title(f"{r.board}: rollout heuristic vs random\n({r.budget}, {int(r.games)} ván)")
+        save("I1_heuristic_vs_random_five.png")
+
+
 # --------------------------------------------------------------------------
 def md_table(df, floatfmt=None):
     """Bảng Markdown từ DataFrame (không cần thư viện tabulate)."""
@@ -359,6 +428,38 @@ def make_tables():
         out += ["## G. Heuristic rollout vs random rollout (bàn lớn)\n",
                 md_table(g.set_index("random_iterations")[["heuristic_iterations", "win", "draw", "loss", "sec_per_game"]]), ""]
 
+    h1 = read("H1_never_lose_games.csv")
+    if h1 is not None:
+        t = h1.set_index(["opponent", "iterations"])[["games", "win", "draw", "loss"]]
+        t.index = [f"{o} / {i} it" for o, i in t.index]
+        out += ["## H1. Kiểm chứng 'không thua' bằng nhiều ván (3x3)\n", md_table(t), ""]
+    h2 = read("H2_never_lose_exhaustive.csv")
+    if h2 is not None:
+        t = h2.copy()
+        t["cấu hình"] = t.iterations.astype(str) + " it" + t.tactics.map({True: " + tactics", False: ""})
+        t = t.set_index("cấu hình")[["side", "repeats", "decisions", "opponent_strategies", "losses", "repeats_with_loss"]]
+        t.columns = ["bên", "số lần lặp", "số quyết định MCTS", "số chiến lược đối thủ", "số ván thua", "số lần lặp có thua"]
+        out += ["## H2. Duyệt vét cạn mọi chuỗi nước đi của đối thủ (3x3)\n", md_table(t), ""]
+    i = read("I_five_in_row.csv")
+    if i is not None:
+        i = i.fillna("")
+        t = i.set_index("player")[["experiment", "opponent", "budget", "games", "win", "draw", "loss", "avg_iter_per_move", "sec_per_game"]]
+        out += [f"## I. Luật 5 quân, bàn {i.board.iloc[0]}\n", md_table(t), ""]
+    meta = os.path.join(RES, "meta.json")
+    if os.path.exists(meta):
+        import json
+        with open(meta, encoding="utf-8") as fh:
+            runs = json.load(fh).get("runs", [])
+        if runs:
+            last = runs[-1]
+            out += ["## Thông tin tái lập (meta.json)\n",
+                    f"- Python {last['python']} ({last['implementation']}), {last['platform']}",
+                    f"- CPU: {last['cpu']} ({last['cpu_count']} nhân)",
+                    f"- seed = {last['seed']}, số ván mỗi cấu hình = {last['games_per_config']}, "
+                    f"bàn 10x10: {last['games_big_board']} ván, {last['time_per_move']}s/nước",
+                    f"- git commit: {last['git_commit']}" + (" (có thay đổi chưa commit)" if last.get('git_dirty') else ""),
+                    ""]
+
     path = os.path.join(RES, "summary_tables.md")
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(out))
@@ -367,6 +468,6 @@ def make_tables():
 
 if __name__ == "__main__":
     print("Vẽ đồ thị...")
-    for fn in (plot_A, plot_B, plot_C, plot_D, plot_E, plot_F, plot_G):
+    for fn in (plot_A, plot_B, plot_C, plot_D, plot_E, plot_F, plot_G, plot_H, plot_I):
         fn()
     make_tables()

@@ -1,3 +1,3 @@
-board,policy,iterations,minimax_depth,games,win,draw,loss,win_rate,draw_rate,loss_rate,sec_per_game
-6x6/4,random,100,2,50,0,0,50,0.0,0.0,1.0,0.0811
-6x6/4,heuristic,100,2,50,2,0,48,0.04,0.0,0.96,0.5352
+board,policy,iterations,minimax_depth,games,win,draw,loss,win_rate,draw_rate,loss_rate,sec_per_game,seed
+6x6/4,random,100,2,100,2,0,98,0.02,0.0,0.98,0.0381,0
+6x6/4,heuristic,100,2,100,24,0,76,0.24,0.0,0.76,0.1653,0

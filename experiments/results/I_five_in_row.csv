@@ -1,0 +1,10 @@
+board,experiment,player,opponent,budget,games,win,draw,loss,win_rate,draw_rate,loss_rate,sec_per_game,avg_iter_per_move,seed
+10x10/5,I1,heuristic 100it vs random 100it,MCTS random,100 iteration,30,28,0,2,0.9333,0.0,0.0667,1.3831,,0
+10x10/5,I2,MCTS rollout random,Minimax d2,0.3s/nước,30,0,0,30,0.0,0.0,1.0,1.7464,988,0
+10x10/5,I2,MCTS rollout random + tactics,Minimax d2,0.3s/nước,30,0,0,30,0.0,0.0,1.0,1.5924,755,0
+10x10/5,I2,MCTS rollout heuristic,Minimax d2,0.3s/nước,30,0,0,30,0.0,0.0,1.0,2.2804,355,0
+10x10/5,I2,MCTS rollout heuristic + tactics,Minimax d2,0.3s/nước,30,1,0,29,0.0333,0.0,0.9667,2.4357,180,0
+10x10/5,I3,MCTS random + tactics 100it,Minimax d2,100 iteration,30,0,0,30,0.0,0.0,1.0,0.1659,79,0
+10x10/5,I3,MCTS random + tactics 500it,Minimax d2,500 iteration,30,0,0,30,0.0,0.0,1.0,0.7551,396,0
+10x10/5,I3,MCTS random + tactics 2000it,Minimax d2,2000 iteration,30,0,0,30,0.0,0.0,1.0,3.9431,1617,0
+10x10/5,I3,MCTS random + tactics 5000it,Minimax d2,5000 iteration,30,2,2,26,0.0667,0.0667,0.8667,12.084,4156,0

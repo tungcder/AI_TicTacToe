@@ -5,7 +5,7 @@ mcts_search (ai/mcts.py). File này chỉ thêm các đối thủ chuẩn (rando
 và phần tổ chức các ván đấu.
 
 Cách dùng (chạy từ thư mục gốc của dự án):
-    python experiments/run_experiments.py                  # A-E, mỗi cấu hình 100 ván
+    python experiments/run_experiments.py                  # A-I, mỗi cấu hình 100 ván (H, I có cỡ riêng)
     python experiments/run_experiments.py --only F G --games 50
     python experiments/run_experiments.py --quick          # chạy thử rất nhanh
     python experiments/run_experiments.py --only B --games 200 --seed 7
@@ -18,15 +18,26 @@ Các thí nghiệm:
     E  Số liệu W, N, W/N của các nút con tại nút gốc (minh họa mục D)
     F  Bàn 6x6 (thắng 4): MCTS vs Minimax độ sâu 2
     G  Bàn 6x6 (thắng 4): MCTS rollout heuristic đấu trực tiếp MCTS rollout random
+    H  Kiểm chứng "không bao giờ thua" trên 3x3: (H1) nhiều ván vs đối thủ hoàn hảo/random,
+       (H2) duyệt VẾT CẠN mọi chuỗi nước đi của đối thủ
+    I  Luật 5 quân thẳng hàng trên bàn 10x10: (I1) rollout heuristic vs random cùng số iteration,
+       (I2) vs Minimax độ sâu 2 ở cùng thời gian suy nghĩ mỗi nước, (I3) tăng số iteration
+
+Mỗi lần chạy ghi experiments/results/meta.json (seed, số ván, phiên bản Python, máy, git commit)
+và mỗi dòng CSV có cột seed để tái lập kết quả.
 
 Kết quả trong mỗi ván được tính từ góc nhìn của AI đang khảo sát; mỗi cấu hình chơi
 n ván, một nửa AI đi trước, một nửa đi sau.
 """
 import argparse
 import csv
+import datetime
+import json
 import math
 import os
+import platform
 import random
+import subprocess
 import sys
 import time
 
@@ -40,7 +51,8 @@ from ai.minimax import find_best_move              # noqa: E402
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results")
 C_VALUES = [0.5, 1.0, 1.4, 2.0]
-ITERATIONS = [10, 25, 50, 100, 200, 500, 1000]
+ITERATIONS = [10, 25, 50, 100, 200, 500, 1000, 2000, 5000]
+RUN_SEED = 0   # được gán lại trong main(); ghi vào cột "seed" của mọi file CSV
 SQRT2 = math.sqrt(2)
 
 
@@ -154,14 +166,16 @@ def summarize(res):
     }
 
 
-def write_csv(name, rows):
+def write_csv(name, rows, quiet=False):
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, name)
+    rows = [{**r, "seed": RUN_SEED} for r in rows]
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
-    print(f"  -> {path} ({len(rows)} dòng)", flush=True)
+    if not quiet:
+        print(f"  -> {path} ({len(rows)} dòng)", flush=True)
 
 
 # ---------------------------------------------------------------------------
@@ -308,26 +322,216 @@ def exp_G(n_games, seed, iterations=100, size=6, win=4, multipliers=(1, 10), **_
     write_csv("G_heuristic_vs_random_rollout.csv", rows)
 
 
+def exhaustive_check(mover, mcts_side, size=3, win=3):
+    """Duyệt VẾT CẠN mọi chuỗi nước đi của đối thủ; AI (mover) tự chọn nước mỗi khi tới lượt.
+
+    Trả về dict: decisions (số lần AI quyết định), leaves (số ván kết thúc = số chiến lược
+    đối thủ khác nhau), wins, losses. Nếu losses == 0 nghĩa là AI không thua trước BẤT KỲ cách
+    chơi nào của đối thủ (với các quyết định MCTS đã được lấy mẫu trong lần duyệt này).
+    """
+    st = {"decisions": 0, "leaves": 0, "wins": 0, "losses": 0}
+
+    def rec(g):
+        if g.is_game_over():
+            st["leaves"] += 1
+            w = g.check_winner()
+            if w == mcts_side:
+                st["wins"] += 1
+            elif w != 0:
+                st["losses"] += 1
+            return
+        if g.current_player == mcts_side:
+            r, c = mover(g)
+            st["decisions"] += 1
+            ng = g.clone()
+            ng.make_move(r, c, g.current_player)
+            rec(ng)
+        else:
+            for r, c in g.get_valid_moves():
+                ng = g.clone()
+                ng.make_move(r, c, g.current_player)
+                rec(ng)
+
+    rec(Game(size, win))
+    return st
+
+
+def exp_H(n_games, seed, quick=False, **_):
+    """Kiểm chứng "MCTS không bao giờ thua" trên 3x3 (rollout random, c = sqrt(2), KHÔNG bật tactics)."""
+    print("[H] Kiểm chứng không bao giờ thua (3x3)", flush=True)
+
+    # H1: nhiều ván đấu
+    n1 = 20 if quick else max(n_games * 4, 400)       # mặc định 400 ván mỗi cấu hình (nửa đi trước, nửa đi sau)
+    its_h1 = [200, 1000] if quick else [1000, 2000, 5000]
+    rows = []
+    for opp_name, opp in (("perfect", perfect_player), ("random", random_player)):
+        for it in its_h1:
+            n = n1 if it < 5000 else n1 // 2
+            res = match(make_mcts_player(it, SQRT2, "random"), opp, n, seed=seed + 6000 + it)
+            rows.append({"opponent": opp_name, "iterations": it, **summarize(res)})
+            r = rows[-1]
+            print(f"  H1 vs {opp_name:7s} it={it:5d} W/D/L={r['win']}/{r['draw']}/{r['loss']} (n={n})", flush=True)
+    write_csv("H1_never_lose_games.csv", rows)
+
+    # H2: duyệt vét cạn mọi chuỗi nước đi của đối thủ
+    plan = [(100, 3, False), (500, 2, False)] if quick else \
+           [(200, 10, False), (500, 5, False), (1000, 5, False), (2000, 3, False), (5000, 1, False),
+            (200, 10, True), (1000, 5, True)]
+    rows = []
+    random.seed(seed + 7000)
+    for it, reps, tactics in plan:
+        for side_name, side in (("X (đi trước)", PLAYER_X), ("O (đi sau)", PLAYER_O)):
+            mover = (lambda g, it=it, tactics=tactics:
+                     mcts_search(g, iterations=it, c=SQRT2, policy="random", tactics=tactics))
+            t0 = time.perf_counter()
+            tot = {"decisions": 0, "leaves": 0, "wins": 0, "losses": 0}
+            reps_with_loss = 0
+            for _ in range(reps):
+                st = exhaustive_check(mover, side)
+                for k in tot:
+                    tot[k] += st[k]
+                reps_with_loss += st["losses"] > 0
+            rows.append({"iterations": it, "tactics": tactics, "side": side_name, "repeats": reps,
+                         "decisions": tot["decisions"], "opponent_strategies": tot["leaves"],
+                         "losses": tot["losses"], "repeats_with_loss": reps_with_loss,
+                         "loss_rate": round(tot["losses"] / tot["leaves"], 5),
+                         "time_sec": round(time.perf_counter() - t0, 1)})
+            r = rows[-1]
+            print(f"  H2 it={it:5d} tactics={tactics!s:5s} {side_name:12s} chiến lược đối thủ={r['opponent_strategies']:6d} "
+                  f"thua={r['losses']:4d} ({r['repeats_with_loss']}/{reps} lần lặp có thua) {r['time_sec']}s", flush=True)
+    write_csv("H2_never_lose_exhaustive.csv", rows)
+
+
+def make_mcts_timed(time_limit, policy, tactics, counter):
+    """MCTS giới hạn theo THỜI GIAN mỗi nước (để so sánh công bằng giữa các rollout); đếm số iteration thực."""
+    def player(game):
+        r = mcts_search(game, iterations=10 ** 9, c=SQRT2, policy=policy, time_limit=time_limit,
+                        tactics=tactics, return_stats=True)
+        counter["it"] += r["iterations"]
+        counter["moves"] += 1
+        return r["move"]
+    return player
+
+
+def exp_I(n_games_big, seed, quick=False, time_per_move=0.3, size=10, win=5, **_):
+    """Luật 5 quân thẳng hàng trên bàn 10x10."""
+    print(f"[I] Luật {win} quân, bàn {size}x{size}", flush=True)
+    n = 4 if quick else n_games_big
+    rows = []
+    mm2 = make_minimax_player(2)
+
+    def add(exp, label, res, counter=None, **extra):
+        row = {"board": f"{size}x{size}/{win}", "experiment": exp, "player": label, **extra, **summarize(res)}
+        row["avg_iter_per_move"] = round(counter["it"] / counter["moves"]) if counter and counter["moves"] else ""
+        rows.append(row)
+        write_csv("I_five_in_row.csv", rows, quiet=True)   # ghi dần: bị ngắt giữa chừng vẫn còn kết quả
+        print(f"  {exp} {label:44s} W/D/L={res['win']}/{res['draw']}/{res['loss']} "
+              f"{row['sec_per_game']:.1f}s/ván it/nước={row['avg_iter_per_move']}", flush=True)
+
+    # I1: rollout heuristic vs rollout random, cùng số iteration (cùng "ngân sách mô phỏng")
+    its1 = 20 if quick else 100
+    res = match(make_mcts_player(its1, SQRT2, "heuristic"), make_mcts_player(its1, SQRT2, "random"),
+                n, size, win, seed=seed + 8000)
+    add("I1", f"heuristic {its1}it vs random {its1}it", res, opponent="MCTS random", budget=f"{its1} iteration")
+
+    # I2: cùng THỜI GIAN mỗi nước, đấu Minimax độ sâu 2
+    t = 0.05 if quick else time_per_move
+    for policy in ("random", "heuristic"):
+        for tactics in (False, True):
+            cnt = {"it": 0, "moves": 0}
+            res = match(make_mcts_timed(t, policy, tactics, cnt), mm2, n, size, win, seed=seed + 8100)
+            add("I2", f"MCTS rollout {policy}{' + tactics' if tactics else ''}", res, cnt,
+                opponent="Minimax d2", budget=f"{t}s/nước")
+
+    # I3: tăng số iteration (rollout random + tactics, vs Minimax độ sâu 2)
+    its3 = [20, 50] if quick else [100, 500, 2000, 5000]
+    for it in its3:
+        cnt = {"it": 0, "moves": 0}
+
+        def player(game, it=it, cnt=cnt):
+            r = mcts_search(game, iterations=it, c=SQRT2, policy="random", tactics=True, return_stats=True)
+            cnt["it"] += r["iterations"]
+            cnt["moves"] += 1
+            return r["move"]
+        res = match(player, mm2, n, size, win, seed=seed + 8200 + it)
+        add("I3", f"MCTS random + tactics {it}it", res, cnt, opponent="Minimax d2", budget=f"{it} iteration")
+    write_csv("I_five_in_row.csv", rows)
+
+
+def write_meta(args, only, games, duration):
+    """Ghi thông tin tái lập (seed, phiên bản, máy, git commit) vào results/meta.json (cộng dồn các lần chạy)."""
+    os.makedirs(OUT, exist_ok=True)
+    path = os.path.join(OUT, "meta.json")
+    cpu = platform.processor()
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8") as f:
+            for line in f:
+                if line.lower().startswith("model name"):
+                    cpu = line.split(":", 1)[1].strip()
+                    break
+    except OSError:
+        pass
+    try:
+        commit = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+                                         stderr=subprocess.DEVNULL, text=True).strip()
+        dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT,
+                                             stderr=subprocess.DEVNULL, text=True).strip())
+    except Exception:
+        commit, dirty = None, None
+    entry = {
+        "finished_at": datetime.datetime.now().isoformat(timespec="seconds"),
+        "duration_sec": round(duration, 1),
+        "experiments": only,
+        "seed": args.seed,
+        "games_per_config": games,
+        "games_big_board": args.games_big,
+        "time_per_move": args.time_per_move,
+        "quick": args.quick,
+        "argv": sys.argv[1:],
+        "python": sys.version.split()[0],
+        "implementation": platform.python_implementation(),
+        "platform": platform.platform(),
+        "cpu": cpu,
+        "cpu_count": os.cpu_count(),
+        "git_commit": commit,
+        "git_dirty": dirty,
+    }
+    runs = []
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                runs = json.load(f).get("runs", [])
+        except (OSError, ValueError):
+            runs = []
+    runs.append(entry)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"runs": runs}, f, ensure_ascii=False, indent=2)
+    print(f"  -> {path}", flush=True)
+
+
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--quick", action="store_true", help="ít ván, ít iteration (chỉ để thử)")
     ap.add_argument("--games", type=int, default=100, help="số ván mỗi cấu hình (nên chẵn)")
+    ap.add_argument("--games-big", type=int, default=10, help="số ván mỗi cấu hình ở bàn 10x10 (thí nghiệm I, chậm)")
+    ap.add_argument("--time-per-move", type=float, default=0.3, help="thời gian mỗi nước (giây) ở thí nghiệm I2")
     ap.add_argument("--seed", type=int, default=0, help="hạt giống ngẫu nhiên (để tái lập kết quả)")
-    ap.add_argument("--only", nargs="*", default=list("ABCDE"), help="chọn thí nghiệm: A B C D E F G")
+    ap.add_argument("--only", nargs="*", default=list("ABCDEFGHI"), help="chọn thí nghiệm: A B C D E F G H I")
     args = ap.parse_args()
 
     only = [x.upper() for x in args.only]
-    bad = [x for x in only if x not in "ABCDEFG" or len(x) != 1]
+    bad = [x for x in only if x not in "ABCDEFGHI" or len(x) != 1]
     if bad:
         ap.error(f"Thí nghiệm không hợp lệ: {bad}")
 
+    RUN_SEED = args.seed
     games = 10 if args.quick else args.games
     if games < 2 or games % 2:
         print(f"Cảnh báo: số ván {games} không chẵn, lượt đi trước sẽ không cân bằng.")
     its = [10, 50, 200] if args.quick else ITERATIONS
-    its_c = [10, 50, 200] if args.quick else [10, 25, 50, 100, 200, 500]
-    its_d = [10, 50, 200] if args.quick else [10, 25, 50, 100, 200]
+    its_c = [10, 50, 200] if args.quick else [10, 25, 50, 100, 200, 500, 1000, 2000]
+    its_d = [10, 50, 200] if args.quick else [10, 25, 50, 100, 200, 500, 1000]
     runs_e = 20 if args.quick else 200
 
     t0 = time.time()
@@ -339,4 +543,9 @@ if __name__ == "__main__":
     if "E" in only: exp_E(runs=runs_e, seed=args.seed)
     if "F" in only: exp_F(**common)
     if "G" in only: exp_G(**common)
-    print(f"Xong sau {time.time() - t0:.1f}s")
+    if "H" in only: exp_H(quick=args.quick, **common)
+    if "I" in only: exp_I(n_games_big=args.games_big, seed=args.seed, quick=args.quick,
+                          time_per_move=args.time_per_move)
+    duration = time.time() - t0
+    write_meta(args, only, games, duration)
+    print(f"Xong sau {duration:.1f}s")

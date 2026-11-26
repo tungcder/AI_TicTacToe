@@ -189,4 +189,4 @@ class Game:
         new_game.winner = self.winner
         new_game.move_count = self.move_count
         new_game.last_move = self.last_move
-        return new_game
+        return new_game

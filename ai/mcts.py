@@ -134,4 +134,4 @@ def mcts_search(
 
 def choose_mcts_move(game: Game, iterations: int = 1000, time_limit: float = 2.0) -> Optional[Move]:
     """Hàm dùng cho giao diện: giới hạn thời gian để giao diện không bị treo."""
-    return mcts_search(game, iterations=iterations, time_limit=time_limit, policy="random", tactics=True)
+    return mcts_search(game, iterations=iterations, time_limit=time_limit, policy="random", tactics=True)

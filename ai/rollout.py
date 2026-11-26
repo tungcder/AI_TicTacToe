@@ -82,4 +82,4 @@ def _validate_policy(policy: str) -> None:
 
 # Giữ tên cũ để code khác (nếu có) vẫn chạy được
 def _score_move(game: Game, move: Move, player: int, opponent: int) -> float:
-    return score_move(game, move, player, opponent)
+    return score_move(game, move, player, opponent)

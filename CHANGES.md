@@ -1,7 +1,8 @@
 # Ghi chú các thay đổi theo từng thành viên
 
-Tất cả file đã được kiểm tra: kết quả thực nghiệm A, B, D, E giống hệt trước khi sửa
-(các bản sửa chỉ làm nhanh hơn và đúng hơn, không đổi hành vi thuật toán).
+Các bản sửa ở 4 mục thành viên bên dưới được kiểm tra: kết quả thực nghiệm A, B, D, E giống hệt trước khi sửa
+(chỉ làm nhanh hơn và đúng hơn). Riêng thực nghiệm C, F, G và số nút có sắp xếp nước ở A thay đổi
+sau bản sửa `score_move` ở mục "Đợt sửa sau rà soát" (cuối file): cần dùng số liệu mới.
 
 ## Thành viên 1: game.py, evaluation.py, minimax.py
 - game.py: lưu sẵn `winner`, `move_count`, `last_move`; `check_winner()` và `is_game_over()` giờ O(1)
@@ -37,6 +38,24 @@ Tất cả file đã được kiểm tra: kết quả thực nghiệm A, B, D, E
   (không còn bản sao). Thêm tham số `--seed`, kiểm tra tự động rằng cắt tỉa không đổi điểm số (thí nghiệm A).
 - plot_results.py: thêm đồ thị thời gian (A2), so sánh c (B4), hội tụ N/W-N (E2) và tự xuất
   `results/summary_tables.md` gồm các bảng số liệu để dán vào báo cáo.
-- run_experiments.py: thêm `--jobs N` chạy song song nhiều nhân CPU (mặc định: dùng hết các nhân). Kết quả giống hệt
-  chạy tuần tự vì mỗi cấu hình có hạt giống riêng.
+- (Đã gỡ dòng ghi `--jobs N`: tham số này chưa từng được cài đặt, các thí nghiệm chạy tuần tự.)
 - Xóa file common.py. Số liệu trong báo cáo cần cập nhật theo summary_tables.md.
+
+## Đợt sửa sau rà soát
+- **Lỗi nghiêm trọng, ai/evaluation.py `score_move`:** các đoạn k ô được chọn bằng `row - offset*step` nên trượt
+  về phía trước và chỉ 1/k đoạn chứa ô đang xét (ví dụ ô thắng ngay được 32 điểm, thấp hơn một ô trống xa quân là 120 điểm).
+  Sửa thành `row + offset*step`. Ảnh hưởng: rollout heuristic (thí nghiệm C, F, G) và move ordering của Alpha-Beta (A).
+  Đã thêm test hồi quy `tests/test_core.py::test_score_move_*` (test này thất bại trên mã cũ).
+- main.py khớp với mô tả ở trên (dùng `choose_mcts_move`, không import thừa).
+- experiments/run_experiments.py:
+  * ITERATIONS mở rộng tới 2000 và 5000 (thí nghiệm B); C tới 2000; D tới 1000.
+  * Thí nghiệm H mới: kiểm chứng "không bao giờ thua" trên 3x3 (H1 nhiều ván, H2 duyệt vét cạn mọi chuỗi nước đi của đối thủ).
+  * Thí nghiệm I mới: luật 5 quân, bàn 10x10 (I1 rollout heuristic vs random cùng iteration, I2 vs Minimax cùng
+    thời gian mỗi nước, I3 tăng số iteration).
+  * Mọi file CSV có cột `seed`; mỗi lần chạy ghi thêm `results/meta.json` (seed, số ván, Python, hệ điều hành, CPU, git commit).
+  * `--only` mặc định chạy A-I; thêm `--games-big`, `--time-per-move`.
+- experiments/plot_results.py: thêm đồ thị/bảng cho H, I và mục thông tin tái lập; chú thích c = 1.4 là xấp xỉ sqrt(2).
+- Thêm `tests/test_core.py`, `requirements.txt`; README bổ sung hướng dẫn chạy thực nghiệm.
+- Lưu ý đã biết (không phải lỗi): ở thế "10x10 giữa ván 2", độ sâu 3, Alpha-Beta không sắp xếp nước cắt rất ít
+  vì nước tốt nhất nằm cuối thứ tự hàng-cột; đảo thứ tự duyệt thì chỉ còn 959 nút so với 10.572.
+

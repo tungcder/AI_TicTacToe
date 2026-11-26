@@ -1,5 +1,5 @@
-iterations,runs,pct_N_pick_correct,pct_WN_pick_correct,pct_two_rules_differ,avg_N_of_WN_pick
-10,200,53.0,55.0,12.5,2.8
-20,200,74.5,74.5,11.0,5.9
-50,200,99.0,99.0,0.5,19.1
-100,200,100.0,100.0,0.0,47.5
+iterations,runs,pct_N_pick_correct,pct_WN_pick_correct,pct_two_rules_differ,avg_N_of_WN_pick,seed
+10,200,53.0,55.0,12.5,2.8,0
+20,200,74.5,74.5,11.0,5.9,0
+50,200,99.0,99.0,0.5,19.1,0
+100,200,100.0,100.0,0.0,47.5,0

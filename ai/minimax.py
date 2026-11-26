@@ -132,4 +132,4 @@ def choose_minimax_move(game, depth=None):
     """Hàm dùng cho giao diện: độ sâu 9 cho bàn 3x3, độ sâu 2 cho bàn lớn."""
     if depth is None:
         depth = 9 if game.size <= 3 else 2
-    return find_best_move(game, depth=depth)
+    return find_best_move(game, depth=depth)
