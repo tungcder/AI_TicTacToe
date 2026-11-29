@@ -55,24 +55,55 @@ def choose_policy_move(
     return choice([m for m, s in scores.items() if s == best_score])
 
 
+def rollout_random(game_snapshot: Game) -> int:
+    """Mô phỏng ngẫu nhiên hoàn toàn đến hết ván và trả về kết quả (PLAYER_X, PLAYER_O hoặc EMPTY).
+
+    Các nước đi được chọn ngẫu nhiên đồng đều trong các nước hợp lệ.
+    """
+    simulated_game = game_snapshot.clone()
+    while not simulated_game.is_game_over():
+        moves = simulated_game.get_valid_moves()
+        if not moves:
+            break
+        move = choice(moves)
+        if not simulated_game.make_move(move[0], move[1], simulated_game.current_player):
+            raise RuntimeError(f"Rollout random returned an illegal move: {move}.")
+    return simulated_game.check_winner()
+
+
+def rollout_heuristic(game_snapshot: Game, epsilon: float = ROLLOUT_EPSILON) -> int:
+    """Mô phỏng theo hàm heuristic và chiến thuật đến hết ván.
+
+    Quy tắc:
+    1. Đi nước thắng ngay nếu có.
+    2. Đi nước chặn đối thủ thắng ngay nếu có.
+    3. Chọn nước có điểm đánh giá heuristic cao nhất (với xác suất epsilon chọn ngẫu nhiên để tăng đa dạng).
+    """
+    simulated_game = game_snapshot.clone()
+    while not simulated_game.is_game_over():
+        move = choose_policy_move(simulated_game, policy="heuristic", epsilon=epsilon)
+        if move is None:
+            raise RuntimeError("Rollout heuristic failed to return a legal move.")
+        if not simulated_game.make_move(move[0], move[1], simulated_game.current_player):
+            raise RuntimeError(f"Rollout heuristic returned an illegal move: {move}.")
+    return simulated_game.check_winner()
+
+
 def rollout(game_snapshot: Game, policy: str = "random", epsilon: float = ROLLOUT_EPSILON) -> int:
     """Mô phỏng đến hết ván và trả về PLAYER_X, PLAYER_O hoặc EMPTY (hòa).
 
     Trạng thái đầu vào được sao chép, nên MCTS có thể dùng lại an toàn.
+    Điều hướng sang rollout_random hoặc rollout_heuristic theo tham số policy.
     """
     _validate_policy(policy)
-    simulated_game = game_snapshot.clone()
+    if policy == "random":
+        return rollout_random(game_snapshot)
+    return rollout_heuristic(game_snapshot, epsilon=epsilon)
 
-    while not simulated_game.is_game_over():
-        move = choose_policy_move(simulated_game, policy, epsilon)
-        if move is None:
-            raise RuntimeError("Rollout policy failed to return a legal move.")
-        if not simulated_game.make_move(
-            move[0], move[1], simulated_game.current_player
-        ):
-            raise RuntimeError(f"Rollout policy returned an illegal move: {move}.")
 
-    return simulated_game.check_winner()
+# Bí danh tương thích
+random_rollout = rollout_random
+heuristic_rollout = rollout_heuristic
 
 
 def _validate_policy(policy: str) -> None:
@@ -80,6 +111,5 @@ def _validate_policy(policy: str) -> None:
         raise ValueError(f"Unknown rollout policy {policy!r}; expected one of {POLICIES}.")
 
 
-# Giữ tên cũ để code khác (nếu có) vẫn chạy được
 def _score_move(game: Game, move: Move, player: int, opponent: int) -> float:
-    return score_move(game, move, player, opponent)
+    return score_move(game, move, player, opponent)

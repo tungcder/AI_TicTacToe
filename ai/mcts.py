@@ -3,7 +3,7 @@ import random
 import time
 from typing import Optional, Tuple
 from game import EMPTY, Game
-from ai.rollout import rollout
+from ai.rollout import rollout, rollout_heuristic, rollout_random
 
 Move = Tuple[int, int]
 
@@ -99,7 +99,14 @@ def mcts_search(
             node = child
 
         # 3. Simulation
-        winner = rollout(node.state, policy)
+        if policy == "heuristic":
+            winner = rollout_heuristic(node.state)
+        elif policy == "random":
+            winner = rollout_random(node.state)
+        elif callable(policy):
+            winner = policy(node.state)
+        else:
+            winner = rollout(node.state, policy)
 
         # 4. Backpropagation
         while node is not None:

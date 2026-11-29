@@ -9,7 +9,11 @@ from game import EMPTY, PLAYER_O, PLAYER_X, Game          # noqa: E402
 from ai.evaluation import score_move                       # noqa: E402
 from ai.minimax import find_best_move                      # noqa: E402
 from ai.mcts import mcts_search                            # noqa: E402
-from ai.rollout import rollout                             # noqa: E402
+from ai.rollout import (                                   # noqa: E402
+    rollout,
+    rollout_heuristic,
+    rollout_random,
+)
 
 
 def test_score_move_prefers_winning_cell():
@@ -93,6 +97,8 @@ def test_mcts_edge_cases():
 
 def test_rollout_returns_valid_result():
     random.seed(2)
+    assert rollout_random(Game(6, 4)) in (PLAYER_X, PLAYER_O, EMPTY)
+    assert rollout_heuristic(Game(6, 4)) in (PLAYER_X, PLAYER_O, EMPTY)
     for policy in ("random", "heuristic"):
         assert rollout(Game(6, 4), policy) in (PLAYER_X, PLAYER_O, EMPTY)
 
